@@ -42,14 +42,14 @@ void main() async {
   // credentials with Taly and opens the native -> Dart
   // channel that later delivers payment results to the STEP 3 callbacks.
   await TalyFlutterSdk.initialize(
-    userName: 'DemoMerchant#153', // your merchant username
-    password: 'kRBPAoThVzfofM7c02AZmsbGSPd7FNjD', // your merchant PASSWORD
+    userName: 'YOUR_USER_NAME', // your merchant username
+    password: 'YOUR_PASSWORD', // your merchant PASSWORD
     environment: Environment
         .development, // sandbox; use Environment.production when live
     // Android (Taly Android SDK v1.3): your own API client from the Taly merchant
     // portal, API credentials page. Required on Android; ignored on iOS for now.
-    clientId: 'mapi_c00fce72f170822c7a0adb9d',
-    clientSecret: 'HeV9cJnfVYvmR6gK-mEHbvA3DnuRG3pBjPnGBWhMEdo',
+    clientId: 'YOUR_CLIENT_ID',
+    clientSecret: 'YOUR_CLIENT_SECRET',
   );
 
   // == SDK STEP 2 · Optional configuration ====================================
