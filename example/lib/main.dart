@@ -46,10 +46,8 @@ void main() async {
     password: 'YOUR_PASSWORD', // your merchant PASSWORD
     environment: Environment
         .development, // sandbox; use Environment.production when live
-    // Android (Taly Android SDK v1.3): your own API client from the Taly merchant
-    // portal, API credentials page. Required on Android; ignored on iOS for now.
-    clientId: 'YOUR_CLIENT_ID',
-    clientSecret: 'YOUR_CLIENT_SECRET',
+    clientId: 'YOUR_CLIENT_ID', // your merchant client Id
+    clientSecret: 'YOUR_CLIENT_SECRET', // your merchant client secret
   );
 
   // == SDK STEP 2 · Optional configuration ====================================
