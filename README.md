@@ -21,7 +21,7 @@ The typical integration workflow is:
 | --------------------- |------------------|
 | Flutter               | `>=3.10.0`       |
 | Dart SDK              | `>=3.0.0 <4.0.0` |
-| iOS deployment target | 13.0+            |
+| iOS deployment target | 15.0+            |
 | Android minSdkVersion | 26+              |
 
 ***
@@ -57,6 +57,10 @@ If the native framework requires manual embedding, open `ios/Runner.xcworkspace`
 1. Drag & drop `TalySdk.xcframework` into your project's target.
 2. Set the embedding to **Embed & Sign** in the target's *Frameworks, Libraries, and Embedded Content* section.
 
+## KMID (iOS)
+
+Host apps do not need to add `pacimid` to `LSApplicationQueriesSchemes`. The SDK opens the KMID deep link directly, and opens the App Store listing only if that fails.
+
 ### Android — Additional Setup
 
 The Taly Android SDK requires `minSdkVersion` 26. In `android/app/build.gradle.kts`, set:
@@ -68,6 +72,21 @@ android {
     }
 }
 ```
+
+This plugin bundles the **Taly Android SDK v1.3**, packaged in the plugin as `io.taly:taly-sdk:1.0.5` (the plugin's artifact version intentionally differs from the native SDK version). On Android:
+
+* **Client credentials are required.** Pass `clientId` and `clientSecret` to `initialize()` (see [Initialize](#1-initialize-talyfluttersdk)). They are generated in the Taly merchant portal (**API credentials** page). Without them the Android SDK cannot sign in and every payment returns `onPaymentError`.
+* **Payment result confirmed by Taly's server.** `onPaymentSuccess` is called only when the Taly server reports the order as `CONFIRMED`; rejected, cancelled, incomplete or unconfirmed orders call `onPaymentFailure`.
+* **Production hardening.** With `Environment.production` the native checkout writes no logs, and screenshots / screen recording of the checkout screen are blocked.
+* **No analytics.** The native SDK no longer includes or needs Mixpanel.
+* Tested up to Android 16 (API 36): edge-to-edge, predictive back, light system bars with dark icons on the checkout.
+
+These changes apply to Android only; iOS behaviour is unchanged.
+
+Changes on both Android and iOS in this version:
+
+* `initialize()` no longer sets the log level to verbose. Call [`setLogLevel()`](#setloglevel) yourself if you want SDK logs.
+* `toJson()` on `PaymentSuccess` / `PaymentFailure` and `PaymentError` now returns valid, escaped JSON with the same keys. A missing text value is now `null` instead of the text `"null"`.
 
 ## Setup SDK
 
@@ -92,6 +111,7 @@ Call `TalyFlutterSdk.initialize()` **once**, as early as possible — ideally be
 * **userName** — Your merchant username for authentication.
 * **password** — Your merchant password for authentication.
 * **environment** — `Environment.development` for testing, `Environment.production` for live.
+* **clientId** / **clientSecret** — Your own API client credentials from the Taly merchant portal (**API credentials** page). **Required on Android and iOS.** The secret is shown only once in the portal; if you lose it, rotate it there.
 
 ```dart
 import 'package:flutter/material.dart';
@@ -101,14 +121,18 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await TalyFlutterSdk.initialize(
-    userName:    'YOUR_USER_NAME',
-    password:    'YOUR_PASSWORD',
-    environment: Environment.development, // or Environment.production
+    userName:     'YOUR_USER_NAME',
+    password:     'YOUR_PASSWORD',
+    environment:  Environment.development, // or Environment.production
+    clientId:     'YOUR_CLIENT_ID',        // required on Android
+    clientSecret: 'YOUR_CLIENT_SECRET',    // required on Android
   );
 
   runApp(const MyApp());
 }
 ```
+
+> **Upgrading:** existing `initialize()` calls without `clientId` / `clientSecret` still compile, and iOS is unaffected. On Android the SDK then cannot sign in (the shared Taly API client was removed), so add both values before releasing. Do not log them or commit real values to a public repository.
 
 > **Note for iOS only:** The `oauthGrantType` and `oauthScope` parameters correspond to the iOS native `TokenRequest` (`grantType: "password"`, `scope: "api"`). Android sets OAuth internally and ignores these values. The defaults (`'password'` and `'api'`) match the Taly iOS SDK requirements and do not need to be changed under normal circumstances.
 
@@ -310,6 +334,8 @@ class TalyFlutterSdk { ... }
 | `onPaymentFailure` | `void Function(PaymentFailure)?` | Invoked when a payment fails (e.g. card declined, user cancelled).      |
 | `onPaymentError`   | `void Function(PaymentError)?`   | Invoked when an SDK or network error occurs during the payment process. |
 
+> **Android:** `onPaymentSuccess` fires only after the Taly server confirms the order (`CONFIRMED`); unconfirmed orders are reported through `onPaymentFailure`. On every platform, confirm the final status on your server through the `postBackUrl` webhook before fulfilling an order, and do not log the full callback objects (they contain order and customer details).
+
 #### Static Methods
 
 ##### `initialize()`
@@ -323,6 +349,8 @@ static Future<void> initialize({
   Environment environment = Environment.production,
   String oauthGrantType = 'password',
   String oauthScope = 'api',
+  String? clientId,
+  String? clientSecret,
 })
 ```
 
@@ -333,6 +361,8 @@ static Future<void> initialize({
 | `environment`    | `Environment` | ❌        | `Environment.production` | Target environment.                             |
 | `oauthGrantType` | `String`      | ❌        | `'password'`             | iOS only — OAuth grant type for `TokenRequest`. |
 | `oauthScope`     | `String`      | ❌        | `'api'`                  | iOS only — OAuth scope for `TokenRequest`.      |
+| `clientId`       | `String?`     | ✅        | `null`                   | Your API client ID from the Taly merchant portal. Required on Android and iOS. |
+| `clientSecret`   | `String?`     | ✅        | `null`                   | Your API client secret from the Taly merchant portal. Required on Android and iOS. |
 
 ***
 
@@ -416,7 +446,7 @@ await TalyFlutterSdk.setLanguageCode('ar');
 
 ##### `setLogLevel()`
 
-Controls the verbosity of SDK log output. Called automatically with `LogLevel.verbose` after `initialize()`.
+Controls the verbosity of SDK log output. `initialize()` does not change it, so set it yourself (for example `kDebugMode ? LogLevel.verbose : LogLevel.none`). If you never call it, the Android SDK logs at debug level, and nothing at all with `Environment.production`. iOS currently ignores the log level.
 
 ```dart
 static Future<void> setLogLevel(LogLevel level)
@@ -619,7 +649,7 @@ Returned via `onPaymentSuccess` when a payment completes successfully.
 
 ##### `toJson()` → `String`
 
-Serializes the result to a JSON string for logging or server forwarding.
+Serializes the result to a valid JSON string, for example to forward to your server. Every value is escaped, and a missing value is `null`. `toMap()` returns the same fields as a `Map`. Don't write the full result to logs: it contains the order token and payment details.
 
 ***
 
@@ -649,7 +679,7 @@ Returned via `onPaymentError` when an SDK or network error prevents the payment 
 
 ##### `toJson()` → `String`
 
-Serializes the error to a JSON string.
+Serializes the error to a valid JSON string (every value escaped, a missing value is `null`). `toMap()` returns the same fields as a `Map`.
 
 ***
 
@@ -697,10 +727,10 @@ Controls the verbosity of SDK log output.
 
 | Value              | Description                                                                   |
 | ------------------ | ----------------------------------------------------------------------------- |
-| `LogLevel.verbose` | All messages, including detailed trace output. (Default after `initialize()`) |
+| `LogLevel.verbose` | All messages, including detailed trace output.                                |
 | `LogLevel.debug`   | Debug messages and above.                                                     |
 | `LogLevel.info`    | Informational messages and above.                                             |
-| `LogLevel.warning` | Warnings and above.                                                           |
+| `LogLevel.warning` | Warnings and above. On Android this shows errors (no separate warning level). |
 | `LogLevel.error`   | Errors only. Recommended for production builds.                               |
 | `LogLevel.none`    | No log output.                                                                |
 
@@ -823,6 +853,8 @@ try {
      kReleaseMode ? LogLevel.error : LogLevel.verbose,
    );
    ```
+
+   Don't log the full payment result either. Log only `talyOrderId` and `status`, and only in debug builds.
 
 5. **Assign callbacks before navigating to checkout.** Set `onPaymentSuccess`, `onPaymentFailure`, and `onPaymentError` before calling `initiatePayment()` to guarantee you never miss a result.
 

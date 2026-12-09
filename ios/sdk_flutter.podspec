@@ -16,7 +16,7 @@ Taly Payment Gateway SDK for Flutter
   s.source_files = 'Classes/**/*'
   s.vendored_frameworks = 'TalySdk.xcframework'
   s.dependency 'Flutter'
-  s.platform = :ios, '13.0'
+  s.platform = :ios, '15.0'
   s.frameworks = 'UIKit', 'WebKit'
 
   # Flutter.framework does not contain a i386 slice.
