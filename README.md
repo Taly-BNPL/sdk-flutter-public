@@ -21,7 +21,7 @@ The typical integration workflow is:
 | --------------------- |------------------|
 | Flutter               | `>=3.10.0`       |
 | Dart SDK              | `>=3.0.0 <4.0.0` |
-| iOS deployment target | 13.0+            |
+| iOS deployment target | 15.0+            |
 | Android minSdkVersion | 26+              |
 
 ***
@@ -56,6 +56,10 @@ If the native framework requires manual embedding, open `ios/Runner.xcworkspace`
 
 1. Drag & drop `TalySdk.xcframework` into your project's target.
 2. Set the embedding to **Embed & Sign** in the target's *Frameworks, Libraries, and Embedded Content* section.
+
+## KMID (iOS)
+
+Host apps do not need to add `pacimid` to `LSApplicationQueriesSchemes`. The SDK opens the KMID deep link directly, and opens the App Store listing only if that fails.
 
 ### Android — Additional Setup
 
@@ -107,7 +111,7 @@ Call `TalyFlutterSdk.initialize()` **once**, as early as possible — ideally be
 * **userName** — Your merchant username for authentication.
 * **password** — Your merchant password for authentication.
 * **environment** — `Environment.development` for testing, `Environment.production` for live.
-* **clientId** / **clientSecret** — Your own API client credentials from the Taly merchant portal (**API credentials** page). **Required on Android**; currently ignored on iOS. The secret is shown only once in the portal; if you lose it, rotate it there.
+* **clientId** / **clientSecret** — Your own API client credentials from the Taly merchant portal (**API credentials** page). **Required on Android and iOS.** The secret is shown only once in the portal; if you lose it, rotate it there.
 
 ```dart
 import 'package:flutter/material.dart';
@@ -357,8 +361,8 @@ static Future<void> initialize({
 | `environment`    | `Environment` | ❌        | `Environment.production` | Target environment.                             |
 | `oauthGrantType` | `String`      | ❌        | `'password'`             | iOS only — OAuth grant type for `TokenRequest`. |
 | `oauthScope`     | `String`      | ❌        | `'api'`                  | iOS only — OAuth scope for `TokenRequest`.      |
-| `clientId`       | `String?`     | Android  | `null`                   | Android — your API client ID from the Taly merchant portal. Ignored on iOS. |
-| `clientSecret`   | `String?`     | Android  | `null`                   | Android — your API client secret from the Taly merchant portal. Ignored on iOS. |
+| `clientId`       | `String?`     | ✅        | `null`                   | Your API client ID from the Taly merchant portal. Required on Android and iOS. |
+| `clientSecret`   | `String?`     | ✅        | `null`                   | Your API client secret from the Taly merchant portal. Required on Android and iOS. |
 
 ***
 

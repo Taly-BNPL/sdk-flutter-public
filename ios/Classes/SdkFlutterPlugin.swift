@@ -12,6 +12,8 @@ public class SdkFlutterPlugin: NSObject, FlutterPlugin {
     /// Credentials and environment from `initialize`; iOS payment UI (`PlaceOrderView`) needs these at presentation time.
     private var storedUserName: String?
     private var storedPassword: String?
+    private var storedClientId: String = ""
+    private var storedClientSecret: String = ""
     private var storedEnvironment: URLHost = .production
 
     /// OAuth for `TokenRequest` (from Dart `initialize`; defaults match https://docs.taly.io/docs/ios).
@@ -71,6 +73,12 @@ public class SdkFlutterPlugin: NSObject, FlutterPlugin {
 
         storedUserName = userName
         storedPassword = password
+        if let clientId = args["clientId"] as? String, !clientId.isEmpty {
+            storedClientId = clientId
+        }
+        if let clientSecret = args["clientSecret"] as? String, !clientSecret.isEmpty {
+            storedClientSecret = clientSecret
+        }
         storedEnvironment = env
         if let gt = args["oauthGrantType"] as? String, !gt.isEmpty {
             storedOauthGrantType = gt
@@ -95,15 +103,31 @@ public class SdkFlutterPlugin: NSObject, FlutterPlugin {
     /// Uses `OrderResource.getToken` with [storedOauthScope] (default `api`) and writes `accessToken` / `expiresIn` into `Utils`.
     /// Several TalySdk code paths reuse `Utils.token` or request OAuth with a built-in `read` scope; priming an `api` token
     /// matches Taly docs and avoids `invalid_scope` on create-order.
+    private func checkoutSession(accessToken: String = "") -> CheckoutSession {
+        CheckoutSession(
+            userName: storedUserName ?? "",
+            password: storedPassword ?? "",
+            clientId: storedClientId,
+            clientSecret: storedClientSecret,
+            accessToken: accessToken,
+            host: storedEnvironment
+        )
+    }
+
     private func obtainMerchantAccessToken(username: String, password: String) async throws {
         await MainActor.run { resetTalySdkSessionTokens() }
         let tokenRequest = TokenRequest(
             username: username,
             password: password,
             grantType: storedOauthGrantType,
-            scope: storedOauthScope
+            scope: storedOauthScope,
+            clientId: storedClientId,
+            clientSecret: storedClientSecret
         )
-        let outcome = try await OrderResource().getToken(tokenRequest: tokenRequest)
+        let outcome = try await OrderResource().getToken(
+            tokenRequest: tokenRequest,
+            auth: checkoutSession()
+        )
         switch outcome {
         case .value(let tr):
             await MainActor.run {
@@ -149,7 +173,9 @@ public class SdkFlutterPlugin: NSObject, FlutterPlugin {
                         username: userName,
                         password: password,
                         grantType: grant,
-                        scope: scope
+                        scope: scope,
+                        clientId: storedClientId,
+                        clientSecret: storedClientSecret
                     )
                     await MainActor.run {
                         let paymentDelegate = PaymentFlowDelegate(channel: channelRef)
@@ -307,7 +333,11 @@ public class SdkFlutterPlugin: NSObject, FlutterPlugin {
                 }
                 try await obtainMerchantAccessToken(username: userName, password: password)
                 let bannerRequest = BannerRequest(name: name, quantity: quantity, unitPrice: unitPrice, currency: currency)
-                let response = try await BannerResource().getBannerData(data: bannerRequest)
+                let accessToken = await MainActor.run { Utils.token }
+                let response = try await BannerResource().getBannerData(
+                    data: bannerRequest,
+                    auth: checkoutSession(accessToken: accessToken)
+                )
                 switch response {
                 case .value(let rows):
                     let list: [[String: Any]] = rows.map { row in
